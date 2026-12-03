@@ -8,6 +8,7 @@ const BASIS_LABEL: Record<Statement['basis'], string> = {
 };
 
 function sourceLabel(r: AnalysisRecord): string {
+  if (r.source === 'ai' && r.reusedFrom) return `AI analysis reused from identical failure "${r.reusedFrom.title}" (same error at the same location; no separate AI call)`;
   if (r.source === 'ai') return `AI analysis (${r.provider ?? 'provider'}${r.model ? ` · ${r.model}` : ''})`;
   return `Rule-based analysis (AI not used${r.aiError ? `: ${r.aiError}` : ''})`;
 }

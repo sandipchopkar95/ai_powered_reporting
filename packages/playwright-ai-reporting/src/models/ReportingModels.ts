@@ -62,6 +62,11 @@ export interface AnalysisRecord {
   /** Present when AI analysis failed and the rules fallback was used. */
   aiError?: string;
   analysis: FailureAnalysis;
+  /**
+   * Set when this record reuses the AI root cause, category and resolution of an identical failure
+   * (same normalized error at the same location) analyzed earlier in the run, instead of a new AI call.
+   */
+  reusedFrom?: { key: string; title: string };
   /** Signature used to group similar failures. */
   signature: string;
   groupId: string;
@@ -109,7 +114,17 @@ export interface AIReport {
   flakyTests: FlakyTestSummary[];
   groups: FailureGroup[];
   rootCauseSummary: { category: FailureCategory; count: number; topCauses: string[] }[];
-  ai: { enabled: boolean; provider?: string; model?: string; analyzed: number; fallbacks: number; errors: string[] };
+  ai: {
+    enabled: boolean;
+    provider?: string;
+    model?: string;
+    /** Failures analyzed by their own AI call. */
+    analyzed: number;
+    /** Failures that reused the AI analysis of an identical failure (no extra AI call). */
+    reused?: number;
+    fallbacks: number;
+    errors: string[];
+  };
   /** Evidence types sent to the AI provider in this run (privacy audit). */
   evidenceSent: string[];
 }

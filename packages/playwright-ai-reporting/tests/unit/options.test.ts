@@ -10,6 +10,8 @@ describe('resolveOptions', () => {
     expect(options.provider).toBe('anthropic');
     expect(options.model).toBe('claude-opus-5-5');
     expect(options.concurrency).toBe(2);
+    expect(options.maxFailuresToAnalyze).toBe(300);
+    expect(options.reuseSimilarAnalyses).toBe(true);
     expect(options.outputDir).toBe(path.resolve('/repo', 'ai-failure-report'));
     expect(options.evidence.screenshots).toBe(false);
     expect(options.evidence.sourceSnippet).toBe(false);
@@ -56,6 +58,8 @@ describe('resolveOptions', () => {
   it('rejects invalid numbers with a warning', () => {
     const { options, warnings } = resolveOptions({ concurrency: 0, timeoutMs: -1 }, {}, '/r');
     expect(options.concurrency).toBe(2);
+    expect(options.maxFailuresToAnalyze).toBe(300);
+    expect(options.reuseSimilarAnalyses).toBe(true);
     expect(options.timeoutMs).toBe(120_000);
     expect(warnings.length).toBe(2);
   });

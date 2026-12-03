@@ -1,5 +1,5 @@
 import type { CollectedTest } from '../models/FailureModels';
-import type { AnalysisRecord, AnalysisSource, FailureAnalysis } from '../models/ReportingModels';
+import type { AnalysisRecord, AnalysisSource, FailureAnalysis, Statement } from '../models/ReportingModels';
 import type { ResolvedOptions } from '../config/options';
 import type { AIProvider } from './providers/AIProvider';
 import { ProviderError } from './providers/AIProvider';
@@ -48,6 +48,9 @@ export class FailureAnalyzer {
   readonly errors: string[] = [];
   readonly evidenceSent = new Set<string>();
   analyzedByAI = 0;
+  reused = 0;
+  /** First analysis of each distinct failure (see reuseKey), shared by identical failures. */
+  private readonly leaders = new Map<string, Promise<AnalysisRecord>>();
   fallbacks = 0;
 
   constructor(
@@ -100,7 +103,72 @@ export class FailureAnalyzer {
 
   /** Analyze one final failed test. Never throws. */
   analyze(test: CollectedTest): Promise<AnalysisRecord> {
-    return this.limiter.run(() => this.analyzeNow(test));
+    const key = this.opts.reuseSimilarAnalyses && this.opts.aiEnabled ? this.reuseKey(test) : undefined;
+    if (!key) return this.limiter.run(() => this.analyzeNow(test));
+    const leader = this.leaders.get(key);
+    if (!leader) {
+      const p = this.limiter.run(() => this.analyzeNow(test));
+      this.leaders.set(key, p);
+      return p;
+    }
+    // An identical failure is already being analyzed: wait for it and reuse its AI result.
+    // If it did not get an AI result, analyze this one on its own.
+    return leader.then(rec => (rec.source === 'ai' && !rec.reusedFrom ? this.reuseFrom(test, rec) : this.limiter.run(() => this.analyzeNow(test))));
+  }
+
+  /**
+   * Identical failure = same normalized first error message AND same error location (file:line).
+   * The location keeps unrelated failures that happen to share a generic message (e.g. a timeout)
+   * from sharing an analysis. Undefined when there is nothing reliable to compare.
+   */
+  private reuseKey(test: CollectedTest): string | undefined {
+    const err = test.errors[0];
+    if (!err?.message) return undefined;
+    const loc = err.location ? `${err.location.file}:${err.location.line}` : undefined;
+    if (!loc) return undefined;
+    return `${failureSignature(this.redactor.redact(err.message))}|${loc}|${test.errors.length}`;
+  }
+
+  /** Builds a record for `test` from its own evidence plus the AI conclusions of an identical failure. */
+  private reuseFrom(test: CollectedTest, leader: AnalysisRecord): AnalysisRecord {
+    const finalRetry = test.attempts[test.attempts.length - 1]?.retry ?? 0;
+    const own = analyzeByRules(test);
+    const evidence = buildEvidence(test, this.opts, this.redactor);
+    const ref = `similar-failure:${leader.title}`;
+    // Conclusions drawn for another test are inferences for this one: never "fact".
+    const carry = (st: Statement): Statement =>
+      st.basis === 'undetermined' ? st : { text: st.text, basis: 'hypothesis', evidenceRefs: [ref] };
+    const la = leader.analysis;
+    const analysis: FailureAnalysis = this.redactor.redactDeep({
+      ...own,
+      testCaseName: test.title,
+      rootCause: carry(la.rootCause),
+      classification: la.classification,
+      confidence: la.confidence,
+      suggestedResolution: la.suggestedResolution.map(carry),
+      failureDetails: failureDetailsFor(test),
+      evidence: evidence.references,
+    });
+    this.reused++;
+    const signature = failureSignature(this.redactor.redact(test.errors[0]?.message ?? ""));
+    return {
+      key: resultKey(test.testId, finalRetry),
+      testId: test.testId,
+      retry: finalRetry,
+      title: test.title,
+      titlePath: test.titlePath,
+      projectName: test.projectName,
+      file: test.file,
+      source: 'ai',
+      provider: leader.provider,
+      model: leader.model,
+      reusedFrom: { key: leader.key, title: leader.title },
+      analysis,
+      signature,
+      groupId: groupIdFor(signature),
+      durationMs: 0,
+      createdAt: new Date().toISOString(),
+    };
   }
 
   private async analyzeNow(test: CollectedTest): Promise<AnalysisRecord> {

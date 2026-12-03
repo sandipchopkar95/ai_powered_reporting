@@ -77,8 +77,15 @@ export interface AIReportingOptions {
   timeoutMs?: number;
   /** Retries on 429/5xx/network errors. Default: 2. */
   maxRetries?: number;
-  /** Upper bound of failures sent to AI per run (rest get rule-based analysis). Default: 50. */
+  /** Upper bound of failures sent to AI per run (rest get rule-based analysis). Default: 300. */
   maxFailuresToAnalyze?: number;
+  /**
+   * Analyze identical failures once: failures with the same normalized error message at the same
+   * source location share one AI call. The others reuse its root cause, category and resolution
+   * (marked as reused) and keep their own steps, expected/actual result and failure details.
+   * Reused analyses do not count against maxFailuresToAnalyze. Default: true.
+   */
+  reuseSimilarAnalyses?: boolean;
   /** Max output tokens per analysis. Default: 4096. */
   maxOutputTokens?: number;
   /** Output folder for the standalone AI reports. Must not be inside another reporter's output folder. Default: "ai-failure-report". */
@@ -114,6 +121,7 @@ export interface ResolvedOptions {
   timeoutMs: number;
   maxRetries: number;
   maxFailuresToAnalyze: number;
+  reuseSimilarAnalyses: boolean;
   maxOutputTokens: number;
   outputDir: string;
   generateHtml: boolean;
@@ -255,7 +263,8 @@ export function resolveOptions(
       concurrency: posInt('concurrency', user.concurrency, 2, warnings),
       timeoutMs: posInt('timeoutMs', user.timeoutMs, 120_000, warnings, 1000),
       maxRetries: posInt('maxRetries', user.maxRetries, 2, warnings, 0),
-      maxFailuresToAnalyze: posInt('maxFailuresToAnalyze', user.maxFailuresToAnalyze, 50, warnings, 0),
+      reuseSimilarAnalyses: user.reuseSimilarAnalyses !== false,
+      maxFailuresToAnalyze: posInt('maxFailuresToAnalyze', user.maxFailuresToAnalyze, 300, warnings, 0),
       maxOutputTokens: posInt('maxOutputTokens', user.maxOutputTokens, 4096, warnings, 256),
       outputDir,
       generateHtml: user.generateHtml ?? true,

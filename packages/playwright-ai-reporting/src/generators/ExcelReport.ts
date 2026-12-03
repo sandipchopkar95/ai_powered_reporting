@@ -44,6 +44,7 @@ export async function writeExcelReport(report: AIReport, outputDir: string): Pro
     ['AI enabled', report.ai.enabled ? 'yes' : 'no'],
     ['AI provider / model', report.ai.enabled ? `${report.ai.provider ?? ''} / ${report.ai.model ?? ''}` : '-'],
     ['Analyzed by AI', report.ai.analyzed],
+    ['AI analysis reused (identical failures)', report.ai.reused ?? 0],
     ['Rule-based fallbacks', report.ai.fallbacks],
     ['Evidence sent to AI', report.evidenceSent.join(', ') || 'none'],
   ].forEach(([k, v]) => sum.addRow({ k, v }));
@@ -84,7 +85,7 @@ export async function writeExcelReport(report: AIReport, outputDir: string): Pro
       retry: r.retry,
       cat: a.classification,
       conf: Math.round(a.confidence * 100) / 100,
-      src: r.source === 'ai' ? 'AI' : 'Rules',
+      src: r.source === 'ai' ? (r.reusedFrom ? `AI (reused from: ${r.reusedFrom.title})` : 'AI') : 'Rules',
       obj: cell(st(a.objective)),
       steps: cell(list(a.steps)),
       exp: cell(st(a.expectedResult)),

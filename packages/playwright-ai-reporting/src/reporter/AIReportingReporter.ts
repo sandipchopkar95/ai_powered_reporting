@@ -166,7 +166,8 @@ export class AIReportingReporter implements Reporter {
         enabled: this.opts.aiEnabled,
         provider: records.find(r => r.source === 'ai')?.provider ?? analyzer.providerName,
         model: records.find(r => r.source === 'ai')?.model ?? analyzer.modelName,
-        analyzed: records.filter(r => r.source === 'ai').length,
+        analyzed: records.filter(r => r.source === 'ai' && !r.reusedFrom).length,
+        reused: records.filter(r => r.reusedFrom).length,
         fallbacks: this.opts.aiEnabled ? records.filter(r => r.source !== 'ai').length : 0,
         errors: [...(this.opts.aiEnabled ? [] : [`AI disabled: ${this.opts.aiDisabledReason ?? 'disabled'}`]), ...analyzer.errors].slice(0, 50),
       },
@@ -212,7 +213,7 @@ export class AIReportingReporter implements Reporter {
         .map(([c, n]) => `${c}: ${n}`)
         .join(', ');
       lines.push(`Failure categories — ${cats}.`);
-      if (r.ai.enabled) lines.push(`AI analyzed ${r.ai.analyzed}, rule-based fallback ${r.ai.fallbacks}.`);
+      if (r.ai.enabled) lines.push(`AI analyzed ${r.ai.analyzed}${r.ai.reused ? `, reused for ${r.ai.reused} identical failure${r.ai.reused === 1 ? '' : 's'}` : ''}, rule-based fallback ${r.ai.fallbacks}.`);
     }
     const html = written.find(f => f.endsWith('.html'));
     if (html) lines.push(`AI report: ${path.relative(process.cwd(), html) || html}`);

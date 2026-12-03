@@ -25,16 +25,17 @@ You don't change your tests or your reporters. Test results and the run's exit c
 4. [Quick start](#quick-start)
 5. [Team setup guide](#team-setup-guide): [API key](#1-get-an-anthropic-api-key), [setting the key](#2-set-the-key-as-an-environment-variable), [where the analysis appears](#4-where-the-analysis-appears), [extra folder](#5-files-the-package-adds-to-your-project), [existing reporter settings](#6-projects-that-already-have-custom-allure-or-reporting-labs-settings)
 6. [Configuration reference](#configuration-reference)
-7. [AI providers and environment variables](#ai-providers-and-environment-variables)
-8. [Reporter integrations](#reporter-integrations): [Playwright HTML](#playwright-html), [Allure](#allure), [Reporting-Labs](#reporting-labs), [custom reporters](#custom-reporters), [fixture mode](#fixture-mode-optional)
-9. [Adding test context (optional)](#adding-test-context-optional)
-10. [Report outputs](#report-outputs)
-11. [Retries and flaky tests](#retries-and-flaky-tests)
-12. [CI/CD](#cicd)
-13. [Privacy and security](#privacy-and-security)
-14. [Troubleshooting](#troubleshooting)
-15. [Compatibility](#compatibility)
-16. [Development, publishing and versioning](#development-publishing-and-versioning)
+7. [Cost control](#cost-control)
+8. [AI providers and environment variables](#ai-providers-and-environment-variables)
+9. [Reporter integrations](#reporter-integrations): [Playwright HTML](#playwright-html), [Allure](#allure), [Reporting-Labs](#reporting-labs), [custom reporters](#custom-reporters), [fixture mode](#fixture-mode-optional)
+10. [Adding test context (optional)](#adding-test-context-optional)
+11. [Report outputs](#report-outputs)
+12. [Retries and flaky tests](#retries-and-flaky-tests)
+13. [CI/CD](#cicd)
+14. [Privacy and security](#privacy-and-security)
+15. [Troubleshooting](#troubleshooting)
+16. [Compatibility](#compatibility)
+17. [Development, publishing and versioning](#development-publishing-and-versioning)
 
 ---
 
@@ -192,7 +193,7 @@ If the console prints `AI analysis off (ANTHROPIC_API_KEY not set)` instead, the
 
 **Team members without a key:** nothing breaks. Their failures get a rule-based analysis, and the console prints one line saying AI is off. To switch the reporter off completely, set `PW_AI_REPORTING_ENABLED=false`.
 
-**Cost:** one API call per failed test per run, at most `maxFailuresToAnalyze` calls (default 50). Passed, skipped and flaky tests are not sent.
+**Cost:** at most one API call per *distinct* failure per run: identical failures share one call, and the total is capped by `maxFailuresToAnalyze` (default 300). Passed, skipped and flaky tests are not sent. See [Cost control](#cost-control) to analyze every failure cheaply.
 
 ### 3. Install the package in the shared test project
 
@@ -316,7 +317,8 @@ Every option is optional.
 | `concurrency` | `2` | Parallel AI requests. |
 | `timeoutMs` | `120000` | Timeout per request. |
 | `maxRetries` | `2` | Retries on 429, 5xx and network errors, with SDK backoff that honours `retry-after`. |
-| `maxFailuresToAnalyze` | `50` | Maximum AI calls per run. Remaining failures get rule-based analysis. |
+| `maxFailuresToAnalyze` | `300` | Maximum AI calls per run. Remaining failures get rule-based analysis. Reused analyses (below) do not count. |
+| `reuseSimilarAnalyses` | `true` | Identical failures (same error at the same source line) share one AI call. See [Cost control](#cost-control). |
 | `maxOutputTokens` | `4096` | Output cap per analysis. |
 | `outputDir` | `'ai-failure-report'` | Folder for the standalone reports. Keep it outside other reporters' folders; the HTML reporter deletes its own folder on each run. |
 | `generateHtml` / `generateJson` / `generateExcel` | `true` | Which standalone reports to write. |
@@ -329,6 +331,44 @@ Every option is optional.
 | `embed.htmlAttachment` | `'auto'` | Also attach a formatted HTML version. `'auto'` does this only when Playwright's `html` reporter is configured. |
 | `printSummary` | `true` | Print the summary line at the end. |
 | `title` | `'AI Failure Analysis Report'` | Title of the HTML report. |
+
+## Cost control
+
+Only failed tests cost anything: passed, skipped and flaky tests are never sent. Three things decide the bill.
+
+**1. Identical failures share one AI call** (`reuseSimilarAnalyses`, on by default). When many tests fail with the same error at the same source line, which is typical when an environment is down or a shared locator changed, the first one is sent to the AI. The others wait for that result and reuse its root cause, category and suggested resolution. Each still keeps its own steps, expected and actual result, and failure details.
+
+- In the reports, a reused analysis is labelled *"AI analysis reused from identical failure …"*. Its reused statements are marked `[AI hypothesis]`, never `[Confirmed]`, because they were concluded for another test.
+- Failures with a different message, a different source line, or no known error location always get their own call.
+- Reused analyses do not count against `maxFailuresToAnalyze`.
+- The summary line and the standalone report show how many analyses were reused.
+
+**2. The model.** Per-token prices differ by about 40 times:
+
+| Model | Price per million tokens (input / output) | Rough cost per AI call* |
+|---|---|---|
+| `claude-opus-5-5` (default) | $4 / $20 | about $0.04 |
+| `claude-haiku-5-5` | $0.10 / $0.50 | about $0.001 |
+
+*Estimate for a typical failure: about 3,000 input and 1,500 output tokens. Real numbers depend on the error size, the number of steps and the evidence options. Check the Console under **Usage**.
+
+**3. The cap.** `maxFailuresToAnalyze` limits the AI calls per run (default 300) as a safety net against a runaway bill. Failures beyond it still get a rule-based analysis. Raise it if every failure must be analyzed by AI.
+
+### Recommended setup: every failure analyzed by AI, low cost
+
+```ts
+[playwright-ai-reporting, {
+  model: claude-haiku-5-5,   // about 40x cheaper per token than the default
+  effort: low,               // less reasoning, fewer output tokens
+  maxFailuresToAnalyze: 1000,  // high enough that no failure falls back to rules
+  // reuseSimilarAnalyses: true  (default) identical failures share one call
+  runIn: ci,                 // optional: only CI runs call the AI; local runs use rules, free
+}]
+```
+
+Example: a run with 500 failures from 40 distinct errors makes about 40 AI calls. That is roughly $0.04 with Haiku, or about $1.60 with Opus, using the estimates above.
+
+Each Playwright process has its own cap and its own reuse. If you start one process per project or client, each process counts separately.
 
 ## AI providers and environment variables
 
@@ -581,7 +621,7 @@ Safeguards:
 | Allure: `could not match N result(s)` | Make sure `allure-playwright` and the AI reporter use the same `resultsDir`, or set `embed.allure: { resultsDir }`. |
 | `AI analysis off (environment variable … is not set)` | Export the key, or set `apiKeyEnv` to your variable's name. |
 | `AI analysis disabled for the rest of this run: … authentication failed` | Wrong key or model. Remaining failures get rule-based analysis. |
-| Analyses say "maxFailuresToAnalyze reached" | Raise `maxFailuresToAnalyze`, or fix the common cause first (see the grouped failures). |
+| Analyses say "maxFailuresToAnalyze reached" | Raise `maxFailuresToAnalyze`, or fix the common cause first (see the grouped failures). For a cheaper way to analyze them all, see [Cost control](#cost-control). |
 | `outputDir … is inside the output folder of "html"` | Choose a separate `outputDir`; the HTML reporter deletes its folder on each run. |
 | Windows: `Requiring @playwright/test second time` with a locally linked package (npm workspaces / `npm link`) | Start the run from a path whose drive letter has the same case as the real path (`D:\…`, not `d:\…`). Packages installed from the registry aren't affected. |
 | Want to see what fixture mode decides | `PW_AI_DEBUG=1`. |

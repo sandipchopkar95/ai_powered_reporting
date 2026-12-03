@@ -87,7 +87,7 @@ function tile(label: string, value: number | string, color?: string, icon?: stri
 function failureCard(r: AnalysisRecord): string {
   const search = [r.title, r.titlePath.join(' '), r.file, r.analysis.classification, r.analysis.failureDetails.errorMessage.split('\n')[0]].join(' ').toLowerCase();
   return `<details class="failure" id="${anchorFor(r.key)}" data-category="${escapeHtml(r.analysis.classification)}" data-project="${escapeHtml(r.projectName)}" data-source="${r.source}" data-search="${escapeHtml(search)}">
-<summary><span class="status" style="color:var(--critical)"><span aria-hidden="true">✖</span>Failed</span><span class="tname">${escapeHtml(r.title)}</span><span class="pill cat">${escapeHtml(r.analysis.classification)}</span>${r.projectName ? `<span class="pill">${escapeHtml(r.projectName)}</span>` : ''}<span class="pill">${r.source === 'ai' ? 'AI' : 'Rules'}</span>${r.retry ? `<span class="pill">retry #${r.retry}</span>` : ''}<span class="pill">${escapeHtml(r.groupId)}</span>
+<summary><span class="status" style="color:var(--critical)"><span aria-hidden="true">✖</span>Failed</span><span class="tname">${escapeHtml(r.title)}</span><span class="pill cat">${escapeHtml(r.analysis.classification)}</span>${r.projectName ? `<span class="pill">${escapeHtml(r.projectName)}</span>` : ''}<span class="pill">${r.source === 'ai' ? (r.reusedFrom ? 'AI (reused)' : 'AI') : 'Rules'}</span>${r.retry ? `<span class="pill">retry #${r.retry}</span>` : ''}<span class="pill">${escapeHtml(r.groupId)}</span>
 <span class="tpath">${escapeHtml(r.titlePath.join(' › '))}</span></summary>
 <div class="body">${renderAnalysisFragment(r)}</div></details>`;
 }
@@ -97,7 +97,7 @@ export function renderHTMLReport(report: AIReport, title: string): string {
   const maxCat = Math.max(1, ...Object.values(report.categories));
   const projects = [...new Set(report.failures.map(f => f.projectName).filter(Boolean))].sort();
   const aiLine = report.ai.enabled
-    ? `AI: ${escapeHtml(report.ai.provider ?? '')} · ${escapeHtml(report.ai.model ?? '')} · ${report.ai.analyzed} analyzed by AI, ${report.ai.fallbacks} by rules`
+    ? `AI: ${escapeHtml(report.ai.provider ?? '')} · ${escapeHtml(report.ai.model ?? '')} · ${report.ai.analyzed} analyzed by AI${report.ai.reused ? `, ${report.ai.reused} reused from identical failures` : ''}, ${report.ai.fallbacks} by rules`
     : 'AI analysis disabled — rule-based analysis only';
 
   const catBars = FAILURE_CATEGORIES.map(cat => {
