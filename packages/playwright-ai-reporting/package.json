@@ -1,0 +1,97 @@
+{
+  "name": "playwright-ai-reporting",
+  "version": "0.1.0",
+  "description": "AI-powered Playwright failure analysis that embeds into your existing reports (Playwright HTML, Allure, Reporting-Labs, custom) and generates standalone HTML/JSON/Excel AI reports.",
+  "license": "MIT",
+  "author": "Sandip Chopkar (https://github.com/sandipchopkar95)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sandipchopkar95/ai_powered_reporting.git",
+    "directory": "packages/playwright-ai-reporting"
+  },
+  "homepage": "https://github.com/sandipchopkar95/ai_powered_reporting/tree/main/packages/playwright-ai-reporting#readme",
+  "bugs": {
+    "url": "https://github.com/sandipchopkar95/ai_powered_reporting/issues"
+  },
+  "keywords": [
+    "playwright",
+    "reporter",
+    "ai",
+    "failure-analysis",
+    "allure",
+    "test-reporting"
+  ],
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./reporter": {
+      "import": {
+        "types": "./dist/reporter.d.mts",
+        "default": "./dist/reporter.mjs"
+      },
+      "require": {
+        "types": "./dist/reporter.d.ts",
+        "default": "./dist/reporter.js"
+      }
+    },
+    "./fixture": {
+      "import": {
+        "types": "./dist/fixture.d.mts",
+        "default": "./dist/fixture.mjs"
+      },
+      "require": {
+        "types": "./dist/fixture.d.ts",
+        "default": "./dist/fixture.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=18.18"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration --testTimeout 300000",
+    "prepublishOnly": "npm run typecheck && npm run test && npm run build"
+  },
+  "peerDependencies": {
+    "@playwright/test": ">=1.40.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "exceljs": "^4.4.0",
+    "openai": "^7.69.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "^22.10.0",
+    "jszip": "^3.10.2",
+    "tsup": "^8.3.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

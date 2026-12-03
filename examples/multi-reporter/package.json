@@ -1,0 +1,14 @@
+{
+  "name": "example-multi-reporter",
+  "private": true,
+  "description": "HTML + Allure + Reporting-Labs + custom reporter + AI reporting together",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "playwright-ai-reporting": "*",
+    "@playwright/test": "1.65.2",
+    "allure-playwright": "3.15.0",
+    "reporting-labs": "0.6.26"
+  }
+}

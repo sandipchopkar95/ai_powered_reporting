@@ -1,0 +1,12 @@
+{
+  "name": "example-custom-reporter",
+  "private": true,
+  "description": "Custom Playwright reporter reading the AI analysis",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "playwright-ai-reporting": "*",
+    "@playwright/test": "1.65.2"
+  }
+}

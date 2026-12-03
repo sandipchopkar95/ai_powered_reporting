@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+allure-results/
+allure-report/
+examples/*/reporting-labs/
+reporting-labs.history.json
+reports/
+.env
+*.tgz
+ai-failure-report/
+custom-report.json
+examples/multi-reporter/results.json
+.npmrc

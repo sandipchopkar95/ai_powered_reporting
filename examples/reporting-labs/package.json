@@ -1,0 +1,13 @@
+{
+  "name": "example-reporting-labs",
+  "private": true,
+  "description": "Reporting-Labs + AI reporting",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "playwright-ai-reporting": "*",
+    "@playwright/test": "1.65.2",
+    "reporting-labs": "0.6.26"
+  }
+}

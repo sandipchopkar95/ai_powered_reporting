@@ -1,0 +1,15 @@
+{
+  "name": "ai-powered-reporting-support",
+  "private": true,
+  "description": "Workspace for playwright-ai-reporting and its example/compatibility projects",
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w playwright-ai-reporting",
+    "typecheck": "npm run typecheck -w playwright-ai-reporting",
+    "test": "npm run test -w playwright-ai-reporting",
+    "test:integration": "npm run build && npm run test:integration -w playwright-ai-reporting"
+  }
+}
