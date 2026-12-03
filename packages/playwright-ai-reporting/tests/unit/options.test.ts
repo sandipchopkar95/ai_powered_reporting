@@ -36,6 +36,20 @@ describe('resolveOptions', () => {
     expect(warnings.join()).toMatch(/apiKey.*not supported/);
   });
 
+  it('treats empty or blank PW_AI_* variables as unset (e.g. "PW_AI_MODEL=" in a .env file)', () => {
+    const { options, warnings } = resolveOptions(
+      { model: 'from-config' },
+      { ANTHROPIC_API_KEY: 'k', PW_AI_MODEL: '', PW_AI_PROVIDER: ' ', PW_AI_RUN_IN: '' },
+      '/repo',
+    );
+    expect(options.model).toBe('from-config');
+    expect(options.provider).toBe('anthropic');
+    expect(options.runIn).toBe('always');
+    expect(options.aiEnabled).toBe(true);
+    expect(warnings).toEqual([]);
+    expect(resolveOptions({}, { ANTHROPIC_API_KEY: 'k', PW_AI_MODEL: '' }, '/repo').options.model).toBe('claude-opus-5-5');
+  });
+
   it('environment variables override config', () => {
     const { options } = resolveOptions({ enabled: true, provider: 'anthropic' }, { PW_AI_REPORTING_ENABLED: 'false', PW_AI_PROVIDER: 'mock', PW_AI_MODEL: 'x' }, '/repo');
     expect(options.enabled).toBe(false);

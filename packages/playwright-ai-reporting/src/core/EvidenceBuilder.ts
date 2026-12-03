@@ -3,6 +3,7 @@ import type { CollectedTest } from '../models/FailureModels';
 import type { ResolvedOptions } from '../config/options';
 import type { AIImageInput } from '../analyzer/providers/AIProvider';
 import { Redactor } from './Redactor';
+import { isPageSnapshot } from '../collectors/AttachmentCollector';
 import { trimStack, truncate } from '../utils/text';
 
 export interface BuiltEvidence {
@@ -106,6 +107,12 @@ export function buildEvidence(test: CollectedTest, opts: Pick<ResolvedOptions, '
   }
   for (const a of test.attachments) {
     if (a.kind !== 'log' || !a.textBody) continue;
+    if (isPageSnapshot(a)) {
+      if (!ev.pageSnapshot) continue;
+      sent.add('page.snapshot');
+      logBlocks.push(`page snapshot at failure ("${a.name}", accessibility tree of what the page showed):\n${truncate(r(a.textBody), max)}`);
+      continue;
+    }
     const n = a.name.toLowerCase();
     const isConsole = n.includes('console');
     const isNetwork = n.includes('network') || n.includes('har') || n.includes('request');

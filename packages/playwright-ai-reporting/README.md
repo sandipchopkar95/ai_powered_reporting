@@ -88,6 +88,7 @@ The classification is one of: Application Bug, Automation Issue, Environment Iss
 
 - Analysis of a failed test **starts as soon as its final attempt ends** (in `onTestEnd`). AI calls therefore overlap with the rest of the run.
 - If the AI is disabled, has no key, times out, is rate-limited or returns unusable output, that test gets a **rule-based analysis**. Reports are always produced.
+- The rule-based analysis classifies by the main failure, not by incidental wording: a locator that was never found within its timeout is a *Timeout / Synchronization Issue*, even when the test timeout then closed the browser. It also reads Playwright's page snapshot locally (nothing is sent). If the page showed an availability message such as "temporarily unavailable" or "Bad Gateway", the failure is classified as an *Environment Issue* and the message is quoted.
 - Lifecycle methods never throw. Problems are printed as `[ai-reporting] …` warnings.
 
 ## Installation
@@ -381,6 +382,8 @@ Each Playwright process has its own cap and its own reuse. If you start one proc
 | `PW_AI_PROVIDER`, `PW_AI_MODEL` | Override provider and model without editing config |
 | `PW_AI_DEBUG` | `1` prints fixture-mode decisions |
 
+An empty value (for example `PW_AI_MODEL=` in a `.env` file) counts as not set, so the config value or the default is used.
+
 **Anthropic.** Uses the official `@anthropic-ai/sdk` with structured JSON output. The default model is `claude-opus-5-5`. For lower cost on large suites, try `model: 'claude-haiku-5-5'` with `effort: 'low'`. On models that support it, the server-side refusal fallback is turned on, so a rare policy decline still returns an analysis from a fallback model.
 
 **OpenAI.** Uses the official `openai` SDK (Responses API) with strict JSON-schema output. Set `model` to a model your account can use.
@@ -602,6 +605,7 @@ To call the AI only in CI, set `runIn: 'ci'`. Locally you then get rule-based an
 | `screenshots` | **off** | Screenshot images, limited by `maxScreenshotBytes` (1 MB) and `maxScreenshots` (1) |
 | `consoleLogs` | **off** | stdout/stderr and attachments with "console" in the name |
 | `networkLogs` | **off** | Attachments with "network", "har" or "request" in the name |
+| `pageSnapshot` | **off** | Playwright's page snapshot saved on failure (`error-context`): the text of what the page showed, such as an outage banner |
 | `customLogs` | **off** | Other text attachments |
 | `maxLogChars` | 4000 | Size limit per text block |
 

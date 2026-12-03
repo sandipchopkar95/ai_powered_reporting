@@ -1,6 +1,6 @@
 {
   "name": "playwright-ai-reporting",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "AI-powered Playwright failure analysis that embeds into your existing reports (Playwright HTML, Allure, Reporting-Labs, custom) and generates standalone HTML/JSON/Excel AI reports.",
   "license": "MIT",
   "author": "Sandip Chopkar (https://github.com/sandipchopkar95)",

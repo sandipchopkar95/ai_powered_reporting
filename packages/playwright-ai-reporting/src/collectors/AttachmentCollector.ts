@@ -4,6 +4,11 @@ import type { CollectedAttachment } from '../models/FailureModels';
 
 const MAX_INLINE_TEXT = 64 * 1024;
 
+/** Playwright's page snapshot saved on failure ("error-context": the page's accessibility tree, as markdown). */
+export function isPageSnapshot(a: Pick<CollectedAttachment, 'name'>): boolean {
+  return a.name === 'error-context';
+}
+
 export function classifyAttachment(name: string, contentType: string): CollectedAttachment['kind'] {
   const n = name.toLowerCase();
   if (contentType.startsWith('image/')) return 'screenshot';

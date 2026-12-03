@@ -22,6 +22,12 @@ export interface EvidenceOptions {
   networkLogs?: boolean;
   /** Text attachments not matched above (custom logs). Default: false. */
   customLogs?: boolean;
+  /**
+   * Playwright's page snapshot saved on failure (the "error-context" attachment: the page's
+   * accessibility tree as text). Shows what the page displayed, e.g. an outage banner. Default: false.
+   * The rule-based analysis always reads it locally; this option only controls sending it to the AI.
+   */
+  pageSnapshot?: boolean;
   /** Context recorded via addFailureContext(). Default: true. */
   testContext?: boolean;
   /** Browser / OS / CI information. Default: true. */
@@ -157,6 +163,7 @@ const DEFAULT_EVIDENCE: Required<EvidenceOptions> = {
   consoleLogs: false,
   networkLogs: false,
   customLogs: false,
+  pageSnapshot: false,
   testContext: true,
   environment: true,
   maxLogChars: 4000,
@@ -168,6 +175,12 @@ export function parseBool(v: string | undefined): boolean | undefined {
   if (['1', 'true', 'yes', 'on'].includes(s)) return true;
   if (['0', 'false', 'no', 'off'].includes(s)) return false;
   return undefined;
+}
+
+/** An env var that is unset, empty or only whitespace (e.g. `PW_AI_MODEL=` in a .env file) counts as not set. */
+export function envStr(v: string | undefined): string | undefined {
+  const s = v?.trim();
+  return s ? s : undefined;
 }
 
 function posInt(name: string, v: unknown, def: number, warnings: string[], min = 1): number {
@@ -198,12 +211,12 @@ export function resolveOptions(
   }
 
   const enabled = parseBool(env.PW_AI_REPORTING_ENABLED) ?? user.enabled ?? true;
-  const runInRaw = (env.PW_AI_RUN_IN as ResolvedOptions['runIn'] | undefined) ?? user.runIn ?? 'always';
+  const runInRaw = (envStr(env.PW_AI_RUN_IN) as ResolvedOptions['runIn'] | undefined) ?? user.runIn ?? 'always';
   const runIn = (['always', 'ci', 'local', 'never'] as const).includes(runInRaw) ? runInRaw : 'always';
   if (runIn !== runInRaw) warnings.push(`Unknown runIn "${String(runInRaw)}"; using "always".`);
 
-  const provider = (env.PW_AI_PROVIDER ?? user.providerInstance?.name ?? user.provider ?? 'anthropic').trim();
-  const model = env.PW_AI_MODEL ?? user.model ?? user.providerInstance?.model ?? DEFAULT_MODELS[provider] ?? '';
+  const provider = envStr(env.PW_AI_PROVIDER) ?? (user.providerInstance?.name || user.provider || 'anthropic').trim();
+  const model = envStr(env.PW_AI_MODEL) ?? (user.model || user.providerInstance?.model || DEFAULT_MODELS[provider] || '');
   const apiKeyEnv = user.apiKeyEnv ?? DEFAULT_KEY_ENV[provider] ?? `${provider.toUpperCase()}_API_KEY`;
 
   let aiEnabled = enabled;

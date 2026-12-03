@@ -2,6 +2,7 @@ import type { CollectedTest } from '../models/FailureModels';
 import type { FailureAnalysis, FailureCategory, Statement } from '../models/ReportingModels';
 import { UNDETERMINED_TEXT } from '../models/ReportingModels';
 import { stripAnsi, trimStack } from '../utils/text';
+import { isPageSnapshot } from '../collectors/AttachmentCollector';
 import type { ModelAnalysis } from './validate';
 
 interface Rule {
@@ -62,18 +63,65 @@ const hyp = (text: string, refs: string[] = []): Statement => ({ text, basis: 'h
 const fact = (text: string, refs: string[]): Statement => ({ text, basis: 'fact', evidenceRefs: refs });
 const und = (): Statement => ({ text: UNDETERMINED_TEXT, basis: 'undetermined', evidenceRefs: [] });
 
+const ruleFor = (c: FailureCategory) => RULES.find(r => r.category === c)!;
+
+/** The test waited for something (a locator, an assertion, the test itself) and the wait ran out. */
+const WAIT_EXPIRED = /element\(s\) not found|Timeout \d+ms exceeded|Timeout:\s*\d+ms|Test timeout of \d+ms exceeded|exceeded while waiting/i;
+const ELEMENT_NOT_FOUND = /element\(s\) not found/i;
+/**
+ * Lines Playwright adds when the test timeout closes the page while a wait is still running. They
+ * are a consequence of the expired wait, not its cause, and whether they appear depends on timing.
+ */
+const TEARDOWN_NOISE = /^.*(Target page, context or browser has been closed|page\.\w+: Target closed|browser has disconnected|Test ended).*$/gim;
+
+/**
+ * Classifies by the main failure, not by incidental wording: the same root cause must get the same
+ * category however Playwright happened to phrase the error.
+ */
 export function classifyByRules(message: string): { rule?: Rule; category: FailureCategory } {
-  const m = stripAnsi(message);
+  let m = stripAnsi(message);
   // A real value mismatch (Received is a concrete value, not "element(s) not found") is an
   // assertion failure even though Playwright also prints "Timeout: 5000ms" and a call log.
   const { received } = extractExpectedReceived(m);
   if (received && !/not found|<element\(s\) not found>|^\s*$/i.test(received) && !/Test timeout of \d+ms exceeded/i.test(m)) {
-    const assertion = RULES.find(r => r.category === 'Application Bug')!;
+    const assertion = ruleFor('Application Bug');
     return { rule: assertion, category: assertion.category };
+  }
+  if (WAIT_EXPIRED.test(m)) {
+    m = m.replace(TEARDOWN_NOISE, '');
+    // A locator that never matched within its timeout: the wait itself is the failure.
+    if (ELEMENT_NOT_FOUND.test(m) && !/strict mode violation/i.test(m)) {
+      const timeout = ruleFor('Timeout / Synchronization Issue');
+      return { rule: timeout, category: timeout.category };
+    }
   }
   const rule = RULES.find(r => r.test.test(m));
   return { rule, category: rule?.category ?? 'Unknown' };
 }
+
+/**
+ * Text a page shows when the application or a service behind it is down. Only availability wording:
+ * a generic "something went wrong" may just as well be an application bug.
+ */
+const OUTAGE_TEXT = /temporarily unavailable|service (is )?unavailable|currently unavailable|(under|down for|scheduled) maintenance|bad gateway|gateway time-?out|site can.?t be reached|this page isn.?t working|server is (busy|overloaded)|please try again later/i;
+
+/** Finds an outage message in the page snapshot (preferred) or the error text. */
+export function findOutageMessage(test: CollectedTest): { text: string; ref: string } | undefined {
+  const sources: { body: string; ref: string }[] = [];
+  for (const a of test.attachments) if (isPageSnapshot(a) && a.textBody) sources.push({ body: a.textBody, ref: `attachment:${a.name}` });
+  test.errors.forEach((e, i) => sources.push({ body: stripAnsi(e.message), ref: `error[${i}].message` }));
+  for (const { body, ref } of sources) {
+    const line = body.split('\n').find(l => OUTAGE_TEXT.test(l));
+    if (!line) continue;
+    // Snapshot lines look like `- paragraph: Personalization is temporarily unavailable`.
+    const text = line.trim().replace(/^-\s*/, '').replace(/^[\w-]+(?:\s+"[^"]*")?(?:\s*\[[^\]]*\])*:\s*/, '').replace(/^"(.*)"$/, '$1');
+    return { text: text.length > 200 ? `${text.slice(0, 199)}…` : text, ref };
+  }
+  return undefined;
+}
+
+/** Categories an outage message on the page overrides: the failure is a symptom of the outage. */
+const OUTAGE_OVERRIDES = new Set<FailureCategory>(['Timeout / Synchronization Issue', 'Application Bug', 'Environment Issue', 'Unknown']);
 
 /** Extracts "Expected: X" / "Received: Y" lines from Playwright assertion messages. */
 export function extractExpectedReceived(message: string): { expected?: string; received?: string } {
@@ -87,7 +135,22 @@ export function extractExpectedReceived(message: string): { expected?: string; r
 export function analyzeByRules(test: CollectedTest): ModelAnalysis {
   const error = test.errors[0];
   const message = error?.message ?? '';
-  const { rule, category } = classifyByRules(`${message}\n${error?.stack ?? ''}`);
+  // All errors of the final attempt: a test timeout and the wait it interrupted are often separate errors.
+  const classified = classifyByRules(test.errors.map(e => `${e.message}\n${e.stack ?? ''}`).join('\n'));
+  let { category } = classified;
+  let rootCause = classified.rule ? hyp(classified.rule.cause, ['error[0].message']) : und();
+  let confidence = classified.rule?.confidence ?? 0;
+  let resolutions = classified.rule?.resolutions;
+  const outage = OUTAGE_OVERRIDES.has(category) ? findOutageMessage(test) : undefined;
+  if (outage) {
+    category = 'Environment Issue';
+    rootCause = hyp(
+      `When the test failed the page showed "${outage.text}". The application, or a service it depends on, was most likely unavailable, so the page never reached the state the test expected.`,
+      [outage.ref],
+    );
+    confidence = 0.65;
+    resolutions = ['Check the availability of the application and the service named in the message at the time of the run.', 'Re-run the affected tests once the service is available again.', 'Consider a health check before the suite, so an outage fails fast instead of every test waiting for its timeout.'];
+  }
   const { expected, received } = extractExpectedReceived(message);
   const fp = test.steps.find(s => s.isFailurePoint);
   const ctx = test.context;
@@ -118,10 +181,10 @@ export function analyzeByRules(test: CollectedTest): ModelAnalysis {
           ? fact(message.split('\n')[0]!, ['error[0].message'])
           : und(),
     failurePoint: fp ? fact(`${fp.category}: ${fp.title}`, ['steps']) : error?.location ? fact(`${error.location.file.split(/[\\/]/).pop()}:${error.location.line}`, ['error[0].location']) : und(),
-    rootCause: rule ? hyp(rule.cause, ['error[0].message']) : und(),
+    rootCause,
     classification: category,
-    confidence: rule?.confidence ?? 0,
-    suggestedResolution: (rule?.resolutions ?? ['Open the trace and screenshot for the failing step to investigate.', 'Re-run the test locally with --debug to reproduce.']).map(t => hyp(t)),
+    confidence,
+    suggestedResolution: (resolutions ?? ['Open the trace and screenshot for the failing step to investigate.', 'Re-run the test locally with --debug to reproduce.']).map(t => hyp(t)),
   };
 }
 
